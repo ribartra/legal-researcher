@@ -1,0 +1,8 @@
+sources:
+  - name: EL_PERUANO
+    url: "${SOURCE_EL_PERUANO_URL}"
+    enabled: true
+
+  - name: OSIPTEL
+    url: "${SOURCE_OSIPTEL_URL}"
+    enabled: true

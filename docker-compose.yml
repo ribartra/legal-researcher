@@ -1,0 +1,12 @@
+services:
+  legal-researcher:
+    build: .
+    container_name: legal-researcher
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    env_file:
+      - path: .env
+        required: false
+    volumes:
+      - ./data:/app/data

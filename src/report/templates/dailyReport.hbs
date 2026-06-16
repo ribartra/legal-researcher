@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="es">
+<head><meta charset="UTF-8"><title>Reporte normativo — {{date}}</title></head>
+<body>
+  <h1>Reporte normativo diario — {{date}}</h1>
+  <p>Se encontraron <strong>{{matchCount}}</strong> coincidencia(s).</p>
+
+  {{#if findings}}
+  <table border="1" cellpadding="4">
+    <thead>
+      <tr><th>Fuente</th><th>Entidad</th><th>Título</th><th>Términos</th><th>Páginas</th></tr>
+    </thead>
+    <tbody>
+      {{#each findings}}
+      <tr>
+        <td>{{this.source}}</td>
+        <td>{{this.entity}}</td>
+        <td>{{this.title}}</td>
+        <td>{{this.keywords}}</td>
+        <td>{{this.pages}}</td>
+      </tr>
+      {{/each}}
+    </tbody>
+  </table>
+  {{else}}
+  <p>No se detectaron coincidencias para la fecha indicada.</p>
+  {{/if}}
+</body>
+</html>
