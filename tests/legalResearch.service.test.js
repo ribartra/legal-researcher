@@ -52,6 +52,15 @@ test('normalizeRequest omits webhook when secret is absent', () => {
   }
 });
 
+test('normalizeRequest ignores mail recipients from API payload', () => {
+  const request = normalizeRequest({
+    date: '2026-06-01',
+    mailTo: 'payload@example.test',
+  });
+
+  assert.equal(Object.hasOwn(request, 'mailTo'), false);
+});
+
 test('cleanupDownloadedFiles removes downloaded PDFs once', () => {
   const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'legal-cleanup-test-'));
   const pdfPath = path.join(tempRoot, 'document.pdf');

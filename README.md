@@ -190,7 +190,6 @@ curl -X POST http://localhost:3000/v1/runs \
   -d '{
     "date": "2026-06-01",
     "sources": ["EL_PERUANO", "OSIPTEL"],
-    "mailTo": "destinatario@example.com",
     "delivery": {
       "webhookUrl": "https://cliente.example/webhooks/legal-researcher"
     }
@@ -260,8 +259,8 @@ Notas operativas:
 - SMTP envia HTML y adjuntos.
 - Si no hay proveedor configurado, el scraping y la persistencia continuan; el
   envio queda omitido.
-- Para enviar correo debe existir `MAIL_FROM` y un destinatario por request
-  (`mailTo`) o por entorno (`MAIL_TO`).
+- Para enviar correo debe existir `MAIL_FROM` y `MAIL_TO` en el entorno. El
+  destinatario no se toma del payload de la API.
 
 ## Configuracion
 

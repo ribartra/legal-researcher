@@ -43,14 +43,15 @@ test('hace fallback a SMTP cuando no hay credenciales de Aldeamo', () => {
 test('sin credenciales no hay proveedor (se omite el envío)', () => {
   withEnv({}, () => {
     assert.equal(selectProvider(), null);
-    assert.equal(isMailConfigured('dest@example.test'), false);
+    assert.equal(isMailConfigured(), false);
   });
 });
 
 test('isMailConfigured exige proveedor, remitente y destinatario', () => {
   withEnv({ ALDEAMO_API_TOKEN: 'tok', MAIL_FROM: 'bot@example.test' }, () => {
-    assert.equal(isMailConfigured('dest@example.test'), true);
     assert.equal(isMailConfigured(), false);
+    process.env.MAIL_TO = 'dest@example.test';
+    assert.equal(isMailConfigured(), true);
   });
 });
 

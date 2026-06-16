@@ -13,8 +13,8 @@ function selectProvider() {
   return PROVIDERS.find(provider => provider.isConfigured()) || null;
 }
 
-function isMailConfigured(to = process.env.MAIL_TO) {
-  return Boolean(selectProvider() && process.env.MAIL_FROM && to);
+function isMailConfigured() {
+  return Boolean(selectProvider() && process.env.MAIL_FROM && process.env.MAIL_TO);
 }
 
 /**
@@ -25,7 +25,7 @@ function isMailConfigured(to = process.env.MAIL_TO) {
  * @param {string[]} [params.attachments] - rutas locales de archivos a adjuntar
  * @returns {Promise<{ skipped: boolean, provider: string|null }>}
  */
-async function sendReport({ subject, html, attachments = [], from = process.env.MAIL_FROM, to = process.env.MAIL_TO }) {
+async function sendReport({ subject, html, attachments = [] }) {
   const provider = selectProvider();
   if (!provider) {
     logger.warn('Ningún proveedor de correo configurado: se omite el envío.');
@@ -33,7 +33,13 @@ async function sendReport({ subject, html, attachments = [], from = process.env.
   }
 
   logger.debug(`Enviando correo vía proveedor "${provider.name}".`);
-  await provider.send({ subject, html, attachments, from, to });
+  await provider.send({
+    subject,
+    html,
+    attachments,
+    from: process.env.MAIL_FROM,
+    to: process.env.MAIL_TO,
+  });
   return { skipped: false, provider: provider.name };
 }
 

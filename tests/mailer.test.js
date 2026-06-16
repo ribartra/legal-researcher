@@ -4,7 +4,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { isMailConfigured } = require('../src/email/mailer');
 
-test('isMailConfigured accepts a recipient supplied by the API request', () => {
+test('isMailConfigured requires recipient from environment', () => {
   const original = {
     SMTP_HOST: process.env.SMTP_HOST,
     MAIL_FROM: process.env.MAIL_FROM,
@@ -15,8 +15,9 @@ test('isMailConfigured accepts a recipient supplied by the API request', () => {
   delete process.env.MAIL_TO;
 
   try {
-    assert.equal(isMailConfigured('recipient@example.test'), true);
     assert.equal(isMailConfigured(), false);
+    process.env.MAIL_TO = 'recipient@example.test';
+    assert.equal(isMailConfigured(), true);
   } finally {
     for (const [key, value] of Object.entries(original)) {
       if (value === undefined) delete process.env[key];

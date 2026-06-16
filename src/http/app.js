@@ -27,7 +27,6 @@ function createApp({ apiToken = process.env.API_TOKEN } = {}) {
       const run = submitLegalResearch({
         date: req.body.date,
         sources: req.body.sources,
-        mailTo: req.body.mailTo,
         delivery: req.body.delivery,
       });
       res.status(202).json(_publicRun(run));

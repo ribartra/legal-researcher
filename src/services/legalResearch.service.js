@@ -35,7 +35,7 @@ function submitLegalResearch(options = {}) {
     status: 'queued',
     sources: request.sources,
     webhookUrl: request.webhookUrl,
-    mailTo: request.mailTo,
+    mailTo: process.env.MAIL_TO || null,
   });
 
   setImmediate(() => {
@@ -54,7 +54,7 @@ async function runLegalResearch(options = {}) {
     status: 'queued',
     sources: request.sources,
     webhookUrl: request.webhookUrl,
-    mailTo: request.mailTo,
+    mailTo: process.env.MAIL_TO || null,
   });
   const notify = event => _notify(request, { ...event, runId, timestamp: new Date().toISOString() });
 
@@ -110,7 +110,6 @@ async function runLegalResearch(options = {}) {
 function normalizeRequest({
   date = todayLima(),
   sources = ALL_SOURCES,
-  mailTo = process.env.MAIL_TO || null,
   delivery,
   webhookUrl,
   runId = null,
@@ -127,7 +126,6 @@ function normalizeRequest({
   return {
     date,
     sources: normalizedSources,
-    mailTo,
     webhookUrl: normalizedWebhookUrl,
     runId,
   };
@@ -135,7 +133,7 @@ function normalizeRequest({
 
 async function _sendDailyReports(request, documents, notify) {
   const statuses = Object.fromEntries(request.sources.map(source => [source, false]));
-  if (!isMailConfigured(request.mailTo)) {
+  if (!isMailConfigured()) {
     logger.info('Correo no configurado: se omite el envío de reportes.');
     return statuses;
   }
@@ -152,7 +150,7 @@ async function _sendDailyReports(request, documents, notify) {
     }
 
     try {
-      await sendReport({ ...report, to: request.mailTo });
+      await sendReport(report);
       statuses[source] = true;
       await notify({ event: 'EMAIL_SENT', source, subject: report.subject });
     } catch (err) {
@@ -222,7 +220,7 @@ function _transientRun(runId, request, status) {
     requested_sources: request.sources,
     delivery_mode: null,
     webhook_url: request.webhookUrl,
-    mail_to: request.mailTo,
+    mail_to: process.env.MAIL_TO || null,
     total_documents: 0,
     total_matches: 0,
     started_at: new Date().toISOString(),
