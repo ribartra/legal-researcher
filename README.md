@@ -257,6 +257,8 @@ Notas operativas:
 
 - Aldeamo envia HTML con enlaces de descarga y omite adjuntos binarios.
 - SMTP envia HTML y adjuntos.
+- Si el envio falla, se reintenta con backoff exponencial: 3 intentos por
+  defecto, primer reintento despues de 5 segundos.
 - Si no hay proveedor configurado, el scraping y la persistencia continuan; el
   envio queda omitido.
 - Para enviar correo debe existir `MAIL_FROM` y `MAIL_TO` en el entorno. El
@@ -296,6 +298,8 @@ Variables principales:
 | `MAIL_FROM` | requerido para correo | Remitente. |
 | `MAIL_TO` | opcional | Destinatario por defecto. |
 | `MAIL_REPLY_TO` | opcional | Reply-To para Aldeamo. |
+| `MAIL_MAX_ATTEMPTS` | `3` | Intentos maximos de envio de correo. |
+| `MAIL_RETRY_INITIAL_DELAY_MS` | `5000` | Espera inicial antes del primer reintento; luego se duplica. |
 | `MAX_ATTACHMENT_MB` | `20` | Limite total de adjuntos por correo. |
 
 ## Ejecucion Local

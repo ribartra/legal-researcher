@@ -49,6 +49,8 @@ MAIL_FROM=Buscador Legal <notificaciones@example.com>
 MAIL_TO=destinatario@example.com
 ALDEAMO_API_TOKEN=<token-aldeamo>
 ALDEAMO_API_URL=https://api.ckpnd.com:5001/v1/email
+MAIL_MAX_ATTEMPTS=3
+MAIL_RETRY_INITIAL_DELAY_MS=5000
 
 WEBHOOK_URL=https://n8n.example/webhook/legal-researcher
 WEBHOOK_SECRET=<token-interno-n8n>
@@ -112,7 +114,7 @@ gcloud run deploy legal-researcher \
   --memory 1Gi \
   --cpu 1 \
   --max-instances 1 \
-  --set-env-vars "APP_ENV=production,TZ=America/Lima,ENABLE_SCHEDULER=false,DOWNLOAD_DIR=/tmp/legal-researcher-downloads,ALDEAMO_API_URL=https://api.ckpnd.com:5001/v1/email,WEBHOOK_MAX_RETRIES=3,WEBHOOK_RETRY_DELAY_MS=1000" \
+  --set-env-vars "APP_ENV=production,TZ=America/Lima,ENABLE_SCHEDULER=false,DOWNLOAD_DIR=/tmp/legal-researcher-downloads,ALDEAMO_API_URL=https://api.ckpnd.com:5001/v1/email,MAIL_MAX_ATTEMPTS=3,MAIL_RETRY_INITIAL_DELAY_MS=5000,WEBHOOK_MAX_RETRIES=3,WEBHOOK_RETRY_DELAY_MS=1000" \
   --set-secrets "API_TOKEN=legal-researcher-api-token:latest,ALDEAMO_API_TOKEN=legal-researcher-aldeamo-token:latest,WEBHOOK_SECRET=legal-researcher-webhook-secret:latest"
 ```
 
@@ -267,4 +269,3 @@ Para este caso, la opcion mas simple es:
 3. Secret Manager guarda `API_TOKEN`, `ALDEAMO_API_TOKEN` y `WEBHOOK_SECRET`.
 4. No configurar `DATABASE_URL` inicialmente.
 5. Mantener `DOWNLOAD_DIR=/tmp/legal-researcher-downloads`.
-

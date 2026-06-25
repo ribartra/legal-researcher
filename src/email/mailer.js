@@ -7,6 +7,8 @@ const { logger } = require('../utils/logger');
 // Orden de preferencia: Aldeamo por defecto, SMTP como alternativa.
 // El proveedor activo es el primero cuyas credenciales estén presentes.
 const PROVIDERS = [aldeamo, smtp];
+const DEFAULT_MAIL_MAX_ATTEMPTS = 3;
+const DEFAULT_MAIL_RETRY_INITIAL_DELAY_MS = 5_000;
 
 /** Selecciona el primer proveedor configurado, o null si no hay ninguno. */
 function selectProvider() {
@@ -33,14 +35,39 @@ async function sendReport({ subject, html, attachments = [] }) {
   }
 
   logger.debug(`Enviando correo vía proveedor "${provider.name}".`);
-  await provider.send({
+  await _sendWithRetry(() => provider.send({
     subject,
     html,
     attachments,
     from: process.env.MAIL_FROM,
     to: process.env.MAIL_TO,
+  }), {
+    providerName: provider.name,
+    maxAttempts: Number(process.env.MAIL_MAX_ATTEMPTS) || DEFAULT_MAIL_MAX_ATTEMPTS,
+    initialDelayMs: Number(process.env.MAIL_RETRY_INITIAL_DELAY_MS) || DEFAULT_MAIL_RETRY_INITIAL_DELAY_MS,
   });
   return { skipped: false, provider: provider.name };
 }
 
-module.exports = { isMailConfigured, sendReport, selectProvider, PROVIDERS };
+async function _sendWithRetry(send, { providerName, maxAttempts, initialDelayMs }) {
+  let lastError;
+  for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+    try {
+      return await send();
+    } catch (err) {
+      lastError = err;
+      if (attempt >= maxAttempts) break;
+
+      const delayMs = initialDelayMs * (2 ** (attempt - 1));
+      logger.warn(`Correo vía ${providerName} falló en intento ${attempt}/${maxAttempts}: ${err.message}. Reintento en ${delayMs}ms.`);
+      await _delay(delayMs);
+    }
+  }
+  throw lastError;
+}
+
+function _delay(ms) {
+  return new Promise(resolve => setTimeout(resolve, ms));
+}
+
+module.exports = { _sendWithRetry, isMailConfigured, sendReport, selectProvider, PROVIDERS };
