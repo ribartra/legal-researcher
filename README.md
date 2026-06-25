@@ -237,6 +237,79 @@ X-Legal-Researcher-Signature: <WEBHOOK_SECRET>
 La URL del webhook debe usar HTTPS. Los reintentos se controlan con
 `WEBHOOK_MAX_RETRIES` y `WEBHOOK_RETRY_DELAY_MS`.
 
+El evento `DOCUMENT_READY` incluye datos para trazabilidad y KPI por documento:
+
+```json
+{
+  "event": "DOCUMENT_READY",
+  "runId": "...",
+  "timestamp": "...",
+  "source": "EL_PERUANO",
+  "document": {
+    "fileName": "2526235-1.pdf",
+    "sha256": "...",
+    "source": "EL_PERUANO",
+    "title": "...",
+    "detailUrl": "...",
+    "pdfUrl": "...",
+    "matchedKeywords": ["telecomunicaciones"],
+    "reviewedCharacters": 180,
+    "estimatedReviewedWords": 45
+  }
+}
+```
+
+El evento final `RUN_COMPLETED` incluye `metrics` para dashboards en n8n:
+
+```json
+{
+  "event": "RUN_COMPLETED",
+  "runId": "...",
+  "date": "2026-06-17",
+  "metrics": {
+    "startedAt": "...",
+    "finishedAt": "...",
+    "durationMs": 2500,
+    "totalDocuments": 2,
+    "totalMatches": 2,
+    "totalReviewedCharacters": 360,
+    "estimatedReviewedWords": 90,
+    "estimatedWordDivisor": 4,
+    "sources": {
+      "EL_PERUANO": {
+        "documents": 2,
+        "matches": 2,
+        "reviewedCharacters": 360,
+        "estimatedReviewedWords": 90,
+        "matchedKeywords": ["telecomunicaciones"],
+        "emailSent": true,
+        "emailProvider": "aldeamo",
+        "emailError": null
+      },
+      "OSIPTEL": {
+        "documents": 0,
+        "matches": 0,
+        "reviewedCharacters": 0,
+        "estimatedReviewedWords": 0,
+        "matchedKeywords": [],
+        "emailSent": true,
+        "emailProvider": "aldeamo",
+        "emailError": null
+      }
+    }
+  },
+  "cleanup": {
+    "deleted": 2,
+    "failed": 0
+  }
+}
+```
+
+`reviewedCharacters` mide el texto usado por las reglas de matching
+(subtitulo/sumilla/resumen publicado por la fuente), no el texto completo del
+PDF. `estimatedReviewedWords` se calcula como `reviewedCharacters / 4`
+redondeado al entero mas cercano.
+
 ## Correo
 
 Implementacion: [`src/email/mailer.js`](./src/email/mailer.js)

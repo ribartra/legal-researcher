@@ -112,7 +112,7 @@ class OsiptelAdapter extends SourceAdapter {
         title: downloads.length === 1 ? `${title} - ${summary}` : `${title} - ${download.label || `Documento ${idx + 1}`}`,
         detailUrl,
         pdfUrl: download.url,
-        rawMetadata: { summary, attachmentLabel: download.label, sourceMatches },
+        rawMetadata: { summary, attachmentLabel: download.label, sourceMatches, reviewedText: summary || title },
       }));
   }
 }

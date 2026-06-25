@@ -50,6 +50,7 @@ function submitLegalResearch(options = {}) {
 async function runLegalResearch(options = {}) {
   validateEnv();
   const request = normalizeRequest(options);
+  const startedAt = new Date();
   const runId = request.runId || createRun(request.date, {
     status: 'queued',
     sources: request.sources,
@@ -75,7 +76,11 @@ async function runLegalResearch(options = {}) {
     const result = await scrapper.run(request.date, { runId });
     const emailStatus = await _sendDailyReports(request, result.documents, notify);
     const cleanup = _cleanupDownloadedFiles(result.documents);
-    const summary = _buildSummary(request.sources, result, emailStatus);
+    const finishedAt = new Date();
+    const metrics = _buildRunMetrics(request.sources, result, emailStatus, {
+      startedAt,
+      finishedAt,
+    });
     const failed = result.errors.length > 0;
 
     finalizeRun(runId, {
@@ -87,13 +92,14 @@ async function runLegalResearch(options = {}) {
     await _reportCompletion(request, {
       event: failed ? 'RUN_FAILED' : 'RUN_COMPLETED',
       runId,
-      timestamp: new Date().toISOString(),
+      timestamp: finishedAt.toISOString(),
       date: request.date,
-      summary,
+      metrics,
+      summary: metrics.sources,
       cleanup,
       ...(failed ? { error: { code: 'SCRAPING_PARTIAL_FAILURE', message: result.errors.join('\n') } } : {}),
     });
-    return { ...result, summary, cleanup };
+    return { ...result, summary: metrics.sources, metrics, cleanup };
   } catch (err) {
     finalizeRun(runId, { errorMessage: err.message });
     await _reportCompletion(request, {
@@ -101,6 +107,10 @@ async function runLegalResearch(options = {}) {
       runId,
       timestamp: new Date().toISOString(),
       date: request.date,
+      metrics: {
+        startedAt: startedAt.toISOString(),
+        finishedAt: new Date().toISOString(),
+      },
       error: { code: err.code || 'RUN_FAILED', message: err.message },
     });
     throw err;
@@ -132,7 +142,11 @@ function normalizeRequest({
 }
 
 async function _sendDailyReports(request, documents, notify) {
-  const statuses = Object.fromEntries(request.sources.map(source => [source, false]));
+  const statuses = Object.fromEntries(request.sources.map(source => [source, {
+    sent: false,
+    provider: null,
+    error: null,
+  }]));
   if (!isMailConfigured()) {
     logger.info('Correo no configurado: se omite el envío de reportes.');
     return statuses;
@@ -150,11 +164,12 @@ async function _sendDailyReports(request, documents, notify) {
     }
 
     try {
-      await sendReport(report);
-      statuses[source] = true;
+      const delivery = await sendReport(report);
+      statuses[source] = { sent: !delivery.skipped, provider: delivery.provider, error: null };
       await notify({ event: 'EMAIL_SENT', source, subject: report.subject });
     } catch (err) {
       logger.error(`No se pudo enviar el reporte ${source}: ${err.message}`);
+      statuses[source] = { sent: false, provider: null, error: err.message };
       await notify({ event: 'EMAIL_FAILED', source, error: { code: 'EMAIL_FAILED', message: err.message } });
     }
   }
@@ -184,18 +199,43 @@ async function _reportCompletion(request, event) {
   }
 }
 
-function _buildSummary(sources, result, emailStatus) {
-  return Object.fromEntries(sources.map(source => [
-    source,
-    {
-      matches: result.matches.filter(match => match.source === source).length,
-      documents: result.documents.filter(document => document.source === source).length,
-      emailSent: emailStatus[source],
-    },
-  ]));
+function _buildRunMetrics(sources, result, emailStatus, { startedAt, finishedAt }) {
+  const sourceMetrics = Object.fromEntries(sources.map(source => {
+    const sourceDocuments = result.documents.filter(document => document.source === source);
+    const sourceMatches = result.matches.filter(match => match.source === source);
+    const reviewedCharacters = _reviewedCharacters(sourceDocuments);
+    return [
+      source,
+      {
+        documents: sourceDocuments.length,
+        matches: sourceMatches.length,
+        reviewedCharacters,
+        estimatedReviewedWords: _estimatedWords(reviewedCharacters),
+        matchedKeywords: _unique(sourceMatches.map(match => match.keyword)),
+        emailSent: Boolean(emailStatus[source]?.sent),
+        emailProvider: emailStatus[source]?.provider || null,
+        emailError: emailStatus[source]?.error || null,
+      },
+    ];
+  }));
+  const totalReviewedCharacters = Object.values(sourceMetrics)
+    .reduce((sum, source) => sum + source.reviewedCharacters, 0);
+
+  return {
+    startedAt: startedAt.toISOString(),
+    finishedAt: finishedAt.toISOString(),
+    durationMs: finishedAt.getTime() - startedAt.getTime(),
+    totalDocuments: result.documents.length,
+    totalMatches: result.matches.length,
+    totalReviewedCharacters,
+    estimatedReviewedWords: _estimatedWords(totalReviewedCharacters),
+    estimatedWordDivisor: 4,
+    sources: sourceMetrics,
+  };
 }
 
 function _publicDocument(documentId, runId, document) {
+  const reviewedCharacters = _documentReviewedText(document).length;
   const baseUrl = (process.env.API_BASE_URL || '').replace(/\/$/, '');
   const publicDocument = {
     fileName: path.basename(document.localPath),
@@ -204,6 +244,9 @@ function _publicDocument(documentId, runId, document) {
     title: document.title,
     detailUrl: document.detailUrl,
     pdfUrl: document.pdfUrl,
+    matchedKeywords: document.rawMetadata?.sourceMatches || [],
+    reviewedCharacters,
+    estimatedReviewedWords: _estimatedWords(reviewedCharacters),
   };
   if (documentId) {
     publicDocument.id = documentId;
@@ -234,6 +277,28 @@ function _attachmentsSizeMb(attachments) {
   return attachments.reduce((bytes, filePath) => bytes + fs.statSync(filePath).size, 0) / (1024 * 1024);
 }
 
+function _reviewedCharacters(documents) {
+  const seen = new Set();
+  return documents.reduce((sum, document) => {
+    const key = document.detailUrl || document.pdfUrl || document.title;
+    if (seen.has(key)) return sum;
+    seen.add(key);
+    return sum + _documentReviewedText(document).length;
+  }, 0);
+}
+
+function _documentReviewedText(document) {
+  return String(document.rawMetadata?.reviewedText || document.rawMetadata?.summary || document.title || '');
+}
+
+function _estimatedWords(characters) {
+  return Math.round(characters / 4);
+}
+
+function _unique(values) {
+  return [...new Set(values.filter(Boolean))];
+}
+
 function _cleanupDownloadedFiles(documents) {
   const status = { deleted: 0, failed: 0 };
   const seen = new Set();
@@ -260,4 +325,13 @@ function _cleanupDownloadedFiles(documents) {
   return status;
 }
 
-module.exports = { ALL_SOURCES, _cleanupDownloadedFiles, normalizeRequest, runLegalResearch, submitLegalResearch };
+module.exports = {
+  ALL_SOURCES,
+  _buildRunMetrics,
+  _cleanupDownloadedFiles,
+  _documentReviewedText,
+  _estimatedWords,
+  normalizeRequest,
+  runLegalResearch,
+  submitLegalResearch,
+};

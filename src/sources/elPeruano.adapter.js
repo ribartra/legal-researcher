@@ -101,7 +101,7 @@ class ElPeruanoAdapter extends SourceAdapter {
         title: summary ? `${title} - ${summary}` : title,
         detailUrl,
         pdfUrl,
-        rawMetadata: { sourceList: true, sourceMatches },
+        rawMetadata: { sourceList: true, sourceMatches, summary, reviewedText: summary || title },
       });
     }
     return documents;
@@ -128,7 +128,7 @@ class ElPeruanoAdapter extends SourceAdapter {
         ].filter(Boolean).join(' - '),
         detailUrl,
         pdfUrl: dispositivo.urlPDF,
-        rawMetadata: { ...dispositivo, sourceMatches },
+        rawMetadata: { ...dispositivo, sourceMatches, summary: dispositivo.sumilla, reviewedText: dispositivo.sumilla },
       };
     }
 
@@ -146,7 +146,7 @@ class ElPeruanoAdapter extends SourceAdapter {
       title,
       detailUrl,
       pdfUrl,
-      rawMetadata: { sourceMatches },
+      rawMetadata: { sourceMatches, summary: title, reviewedText: title },
     };
   }
 }
