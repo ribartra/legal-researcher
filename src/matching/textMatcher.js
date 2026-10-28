@@ -8,9 +8,14 @@ const { normalizeText } = require('./normalizer');
  * @param {string[]} keywords
  * @returns {string[]}
  */
-function findTextKeywords(text, keywords) {
+function findTextKeywords(text, keywords, { wholeWords = false } = {}) {
   const normalizedText = normalizeText(text || '');
-  return keywords.filter(keyword => normalizedText.includes(normalizeText(keyword)));
+  return keywords.filter(keyword => {
+    const term = normalizeText(keyword);
+    if (!wholeWords) return normalizedText.includes(term);
+    const escaped = term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    return new RegExp(`(?<![\\p{L}\\p{N}])${escaped}(?![\\p{L}\\p{N}])`, 'u').test(normalizedText);
+  });
 }
 
 module.exports = { findTextKeywords };

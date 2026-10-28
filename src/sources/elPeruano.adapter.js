@@ -37,7 +37,15 @@ class ElPeruanoAdapter extends SourceAdapter {
         ? await this._fetchDailyList(url, date)
         : (await fetchText(url)).text;
 
-      documentsFromLists.push(...this._extractListDocuments(html, url, date));
+      const listedDocuments = this._extractListDocuments(html, url, date);
+      for (const document of listedDocuments) {
+        if (!document.pdfUrl) {
+          const { text: detailHtml } = await fetchText(document.detailUrl);
+          document.pdfUrl = _individualPdfUrl(detailHtml, document.detailUrl);
+          if (!document.pdfUrl) throw new Error(`No se encontró el PDF individual de ${document.detailUrl}`);
+        }
+        documentsFromLists.push(document);
+      }
     }
 
     const documents = [...documentsFromLists];
@@ -88,11 +96,11 @@ class ElPeruanoAdapter extends SourceAdapter {
       const detailUrl = linkMatch ? absolutizeUrl(linkMatch[1], baseUrl) : null;
       const title = linkMatch ? stripTags(linkMatch[2]) : 'Norma El Peruano';
       const summary = _lastParagraph(article);
-      const sourceMatches = findTextKeywords(summary, SOURCE_KEYWORDS.EL_PERUANO);
+      const sourceMatches = findTextKeywords(summary, SOURCE_KEYWORDS.EL_PERUANO, { wholeWords: true });
       const pdfUrl = _inputDataUrl(article, /value=["']Descarga individual["']/i);
       const publicationDate = _ddmmyyyyToIso(stripTags(article).match(/Fecha:\s*(\d{2}\/\d{2}\/\d{4})/i)?.[1]);
 
-      if (publicationDate !== date || sourceMatches.length === 0 || !pdfUrl) continue;
+      if (publicationDate !== date || sourceMatches.length === 0 || (!pdfUrl && !detailUrl)) continue;
       documents.push({
         source: this.name,
         publicationDate,
@@ -113,7 +121,7 @@ class ElPeruanoAdapter extends SourceAdapter {
     const dispositivo = nextData?.props?.pageProps?.dispositivo;
 
     if (dispositivo) {
-      const sourceMatches = findTextKeywords(dispositivo.sumilla, SOURCE_KEYWORDS.EL_PERUANO);
+      const sourceMatches = findTextKeywords(dispositivo.sumilla, SOURCE_KEYWORDS.EL_PERUANO, { wholeWords: true });
       if (sourceMatches.length === 0 || !dispositivo.urlPDF) return null;
 
       return {
@@ -135,7 +143,7 @@ class ElPeruanoAdapter extends SourceAdapter {
     const title = decodeHtml(html.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1] || 'Norma El Peruano');
     const publicationDate = _ddmmyyyyToIso(stripTags(html).match(/Fecha de publicación:\s*(\d{2}\/\d{2}\/\d{4})/i)?.[1]);
     const pdfUrl = absolutizeUrl(html.match(/https:\/\/busquedas\.elperuano\.pe\/api\/media\/[^"']+\.PDF\/PDF/i)?.[0], detailUrl);
-    const sourceMatches = findTextKeywords(title, SOURCE_KEYWORDS.EL_PERUANO);
+    const sourceMatches = findTextKeywords(title, SOURCE_KEYWORDS.EL_PERUANO, { wholeWords: true });
     if (sourceMatches.length === 0 || !pdfUrl) return null;
 
     return {
@@ -197,4 +205,10 @@ function _inputDataUrl(html, valuePattern) {
   return url ? decodeHtml(url) : null;
 }
 
-module.exports = { ElPeruanoAdapter };
+function _individualPdfUrl(html, detailUrl) {
+  const normalized = html.replace(/\\\//g, '/');
+  const match = normalized.match(/(?:https?:\/\/[^\s"\\<>]+)?\/api\/archivo\/file\/[^\s"\\<>]+?\.pdf(?:\?[^\s"\\<>]*)?/i);
+  return match ? absolutizeUrl(match[0], detailUrl) : null;
+}
+
+module.exports = { ElPeruanoAdapter, _individualPdfUrl };

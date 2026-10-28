@@ -39,40 +39,47 @@ class OsiptelAdapter extends SourceAdapter {
     const documents = [];
     const seen = new Set();
 
-    for (let page = 1; page <= this.maxPages; page += 1) {
-      const listUrl = this._pageUrl(page);
+    for (let page = 1; ; page += 1) {
+      const listUrl = this._pageUrl(page, date);
       const { text: html } = await fetchText(listUrl);
       const detailUrls = this._extractDetailUrls(html);
-      if (detailUrls.length === 0) break;
+      const count = html.match(/class=["'][^"']*js-rules-search-results-count[^"']*["'][^>]*>\s*([\d.,]+)\s+resultados?/i);
+      if (!count || !html.includes('js-rules-search-results') || (Number(count[1].replace(/[.,]/g, '')) > 0 && !detailUrls.length)) {
+        throw new Error('Estructura inesperada del listado OSIPTEL');
+      }
 
-      let foundOlderThanTarget = false;
       for (const detailUrl of detailUrls) {
         if (seen.has(detailUrl)) continue;
         seen.add(detailUrl);
 
         const detail = await this._collectDetail(detailUrl);
         if (!detail.publicationDate) continue;
-        if (detail.publicationDate < date) foundOlderThanTarget = true;
         if (detail.publicationDate !== date) continue;
 
         documents.push(...detail.documents);
       }
 
-      if (foundOlderThanTarget) break;
+      const next = [...html.matchAll(/<a\b[^>]*rel=["']next["'][^>]*href=["']([^"']+)["']/gi)]
+        .map(match => absolutizeUrl(match[1], this.baseUrl))
+        .some(url => url && Number(new URL(url).searchParams.get('sheet')) === page + 1);
+      if (!next) break;
+      if (page >= this.maxPages) throw new Error(`OSIPTEL excedió el límite de ${this.maxPages} páginas`);
     }
 
     return documents;
   }
 
-  _pageUrl(page) {
+  _pageUrl(page, date) {
     const url = new URL(this.baseUrl);
-    if (page > 1) url.searchParams.set('page', String(page));
+    url.searchParams.set('filter[start_date]', date);
+    url.searchParams.set('filter[end_date]', date);
+    if (page > 1) url.searchParams.set('sheet', String(page));
     return url.toString();
   }
 
   _extractDetailUrls(html) {
     const urls = new Set();
-    const regex = /href=["']([^"']*\/institucion\/osiptel\/normas-legales\/\d+[^"']*)["']/gi;
+    const regex = /aria-labelledby=["']p-filter-item-[^"']*["'][^>]*href=["']([^"']*\/institucion\/osiptel\/normas-legales\/\d+[^"']*)["']/gi;
     let match;
     while ((match = regex.exec(html)) !== null) {
       urls.add(absolutizeUrl(match[1], this.baseUrl));
@@ -82,13 +89,15 @@ class OsiptelAdapter extends SourceAdapter {
 
   async _collectDetail(detailUrl) {
     const { text: html } = await fetchText(detailUrl);
-    const title = _firstText(html, /<h2[^>]*>([\s\S]*?)<\/h2>/i)
-      || _firstText(html, /<h1[^>]*>([\s\S]*?)<\/h1>/i)
-      || 'Norma OSIPTEL';
+    const header = html.match(/<div[^>]*class=["'][^"']*institution-document__header[^"']*["'][^>]*>([\s\S]*?)<\/div>/i)?.[1];
+    if (!header) throw new Error(`Estructura inesperada del detalle OSIPTEL: ${detailUrl}`);
+    const title = _firstText(header, /<h2[^>]*>([\s\S]*?)<\/h2>/i);
     const summary = _metaContent(html, 'description') || _descriptionBlock(html) || title;
-    const publicationDate = _parseSpanishDate(stripTags(html).match(/(\d{1,2}\s+de\s+\w+\s+de\s+\d{4})/i)?.[1]);
+    const publicationDate = _parseSpanishDate(stripTags(header).match(/(\d{1,2}\s+de\s+\w+\s+de\s+\d{4})/i)?.[1]);
+    if (!title || !publicationDate) throw new Error(`Título o fecha ausente en detalle OSIPTEL: ${detailUrl}`);
     const downloads = _extractDownloadLinks(html, detailUrl);
     const sourceMatches = findTextKeywords(summary, SOURCE_KEYWORDS.OSIPTEL);
+    if (sourceMatches.length && !downloads.length) throw new Error(`No se encontraron PDF para ${detailUrl}`);
 
     return {
       publicationDate,
